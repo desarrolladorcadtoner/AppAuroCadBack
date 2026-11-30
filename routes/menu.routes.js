@@ -2,15 +2,18 @@
 const express = require('express');
 
 // Controllers
-const { getMenus, getMenusByDepartamento } = require('../controllers/menu.controller');
+const menus = require('../controllers/menu.controller');
 
 const menuRouter = express.Router();
 
 // Obtener menus
-menuRouter.get('/', getMenus);
+menuRouter.get('/', menus.getMenus);
 
 // Obtener menus por departamento
-menuRouter.get('/departamento/:departamentoId', getMenusByDepartamento);
+menuRouter.get('/departamento/:departamentoId', menus.getMenusByDepartamento);
+
+// Obtener departamentos
+menuRouter.get('/departamentos', menus.getDepartamentos);
 
 module.exports = { menuRouter };
     

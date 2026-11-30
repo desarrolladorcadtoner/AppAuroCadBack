@@ -1,5 +1,5 @@
-
 const { Menu } = require('../models/menu.models');
+const { Departamento } = require('../models/departamentos.models');
 
 // Sequelize
 const { QueryTypes } = require('sequelize');
@@ -184,7 +184,44 @@ const getMenusByDepartamento = catchAsync(async (req, res, next) => {
 
 });
 
+//Obtener departamentos
+const getDepartamentos = catchAsync(async (req, res, next) => {
+
+    //Consultar menus visibles
+    const departamentos = await Departamento.findAll({
+
+        attributes: [
+            'DepartamentoId',
+            'DepartamentoNombre'
+        ],
+
+        order: [['DepartamentoId', 'ASC']],
+
+    });
+
+    //Preparar respuesta
+    const formattedDepartamentos = departamentos.map(departamento => {
+        const departamentoData = departamento.get({ plain: true });
+
+        return {
+            DepartamentoId: departamentoData.DepartamentoId,
+            DepartamentoNombre: departamentoData.DepartamentoNombre.trim(),
+        };
+
+    });
+
+    //Responder al cliente
+    res.status(200).json({
+        status: 'success',
+        data: {
+            departamentos: formattedDepartamentos,
+        },
+    });
+
+});
+
 module.exports = {
     getMenus,
+    getDepartamentos,
     getMenusByDepartamento,
 };
