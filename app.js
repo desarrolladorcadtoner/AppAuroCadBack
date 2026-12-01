@@ -13,6 +13,9 @@ const app = express();
 // Enable Express app to receive JSON data
 app.use(express.json());
 
+// Trust first proxy to correctly get client IP
+app.enable('trust proxy');
+
 // Define endpoints
 //app.use('/api/v1/users', usersRouter);
 app.use('/api/v1/menu', menuRouter);
