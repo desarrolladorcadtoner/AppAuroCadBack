@@ -11,11 +11,11 @@ const { globalErrorHandler } = require('./controllers/error.controller');
 const app = express();
 
 // Enable Express app to receive JSON data
-app.use(express.json);
+app.use(express.json());
 
 // Trust first proxy to correctly get client IP
 // Con Nginx configurado, Express leerá X-Forwarded-For automáticamente
-app.enable('trust proxy');
+app.set('trust proxy', 'loopback');
 
 // Define endpoints
 //app.use('/api/v1/users', usersRouter);

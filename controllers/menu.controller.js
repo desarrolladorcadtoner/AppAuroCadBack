@@ -47,7 +47,7 @@ const getMenus = catchAsync(async (req, res, next) => {
             const m = menu.get({ plain: true });
             return {
                 MenuId: m.MenuId,
-                MenuDescripcion: m.MenuDescripcion || null,
+                MenuDescripcion: m.MenuDescripcion.trim() || null,
                 MenuUrl: internalConnection ? (m.MenuUrl || m.MenuUrl2 || '') : (m.MenuUrl2 || m.MenuUrl || '')
             };
         });
@@ -113,7 +113,7 @@ const getMenusByDepartamento = catchAsync(async (req, res, next) => {
         
         const menus = resultado.filter(row => row.MenuId !== null).map(row => ({
             MenuId: row.MenuId,
-            MenuDescripcion: row.MenuDescripcion || null,
+            MenuDescripcion: row.MenuDescripcion.trim() || null,
             MenuUrl: internalConnection ? (row.MenuUrl || row.MenuUrl2 || '') : (row.MenuUrl2 || row.MenuUrl || '')
         }));
         
