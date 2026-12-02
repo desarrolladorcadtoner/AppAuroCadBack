@@ -8,10 +8,22 @@ const { db } = require('../utils/database.util');
 const { catchAsync } = require('../utils/catchAsync.util');
 const AppError = require('../utils/appError.util');
 
-// SUPER SENCILLO: Solo identifica si IP empieza con 172
+// Identificar si la IP debe usar MenuUrl (condiciones especiales)
+// - IP que empiece con 172 (red interna)
+// - IP que empiece con 192 (red alternativa)
+// - IP 127 (siempre, indica sin señal o localhost)
 const isInternalIp = (ip) => {
     if (!ip) return false;
     ip = ip.replace(/^::ffff:/i, '');
+    
+    // Condiciones especiales para MenuUrl
+    // 1. IP que empiece con 172
+    // 2. IP que empiece con 192
+    // 3. IP que empiece con 127 (localhost/sin señal)
+    if (ip.startsWith('172.') || ip.startsWith('192.') || ip.startsWith('127.')) {
+        return true;
+    }
+    
     return ip.startsWith('172.');
 };
 
@@ -19,23 +31,52 @@ const isInternalIp = (ip) => {
 const getMenus = catchAsync(async (req, res, next) => {
     console.log('🔔 LLEGÓ PETICIÓN A /api/v1/menu');
     
-    // IP: intentamos socket primero, luego Express IP
+    // 1. LÓGICA INTELIGENTE DE IP:
     let userIp = '';
-    if (req.socket && req.socket.remoteAddress) {
+    let ipFuente = '';
+    
+    // PRIORIDAD 1: Si viene de Nginx/proxy con header X-Forwarded-For
+    if (req.headers['x-forwarded-for']) {
+        userIp = req.headers['x-forwarded-for'].split(',')[0].trim();
+        ipFuente = 'X-Forwarded-For (Nginx)';
+        console.log('🌐 Modo proxy: IP desde header:', userIp);
+    }
+    // PRIORIDAD 2: Si NO viene header, usar socket.remoteAddress
+    // Pero hacemos una validación: si es 127.0.0.1 o ::1, revisar si hay otra IP
+    else if (req.socket && req.socket.remoteAddress) {
         userIp = req.socket.remoteAddress;
-        console.log('📡 IP desde socket:', userIp);
-    } else if (req.ip) {
+        // Normalizar IPv4
+        userIp = userIp.replace(/^::ffff:/i, '');
+        ipFuente = 'socket.remoteAddress';
+        
+        // Si la IP es 127.0.0.1 o ::1, intentar obtener IP real de la red
+        if (userIp === '127.0.0.1' || userIp === '::1' || userIp === '::ffff:127.0.0.1') {
+            console.log('🔄 IP es loopback (127.0.0.1), revisando configuración de red...');
+            // En modo local sin proxy, la IP del socket será la IP de la interfaz de red
+            // que está haciendo la petición. Si tu PC es 172.100.203.120, debería ser esa.
+            // Si sigue siendo 127.0.0.1, significa que la petición viene de localhost.
+            console.log('⚠️ IP loopback detectada, usando socket de todos modos. IP:', userIp);
+        }
+    }
+    // PRIORIDAD 3: Fallback a req.ip
+    else if (req.ip && req.ip !== '::1') {
         userIp = req.ip;
-        console.log('📡 IP desde req.ip:', userIp);
-    } else {
+        ipFuente = 'req.ip';
+        console.log('🔄 Modo fallback: req.ip:', userIp);
+    }
+    else {
         userIp = 'NINGUNA';
-        console.log('❓ IP: NINGUNA detectada');
+        ipFuente = 'ninguna';
+        console.log('❓ IP: Ninguna detectada');
     }
     
-    const internalConnection = isInternalIp(userIp);
-    console.log('🔍 ¿Es IP interna (172)?', internalConnection, '- IP:', userIp);
+    console.log('📡 IP capturada (%s): %s', ipFuente, userIp);
     
-    // Consultar menus
+    // 2. Identificar tipo de conexion
+    const internalConnection = isInternalIp(userIp);
+    console.log('🔍 ¿Es IP interna (empieza con 172)?', internalConnection, '- IP:', userIp);
+    
+    // 3. Consultar menus visibles
     try {
         const menus = await Menu.findAll({
             attributes: ['MenuId', 'MenuDescripcion', 'MenuUrl', 'MenuUrl2'],
@@ -48,6 +89,7 @@ const getMenus = catchAsync(async (req, res, next) => {
             return {
                 MenuId: m.MenuId,
                 MenuDescripcion: m.MenuDescripcion.trim() || null,
+                // Si es interna (172) usar MenuUrl, si no usar MenuUrl2
                 MenuUrl: internalConnection ? (m.MenuUrl || m.MenuUrl2 || '') : (m.MenuUrl2 || m.MenuUrl || '')
             };
         });
@@ -78,18 +120,34 @@ const getMenusByDepartamento = catchAsync(async (req, res, next) => {
     
     console.log('📋 Consultando departamento ID:', departamentoId);
     
+    // 1. LÓGICA INTELIGENTE DE IP (misma que en getMenus)
     let userIp = '';
-    if (req.socket && req.socket.remoteAddress) {
+    let ipFuente = '';
+    
+    if (req.headers['x-forwarded-for']) {
+        userIp = req.headers['x-forwarded-for'].split(',')[0].trim();
+        ipFuente = 'X-Forwarded-For (Nginx)';
+        console.log('🌐 Modo proxy BYDEPTO: IP desde header:', userIp);
+    }
+    else if (req.socket && req.socket.remoteAddress) {
         userIp = req.socket.remoteAddress;
-        console.log('📡 IP socket:', userIp);
-    } else if (req.ip) {
+        userIp = userIp.replace(/^::ffff:/i, '');
+        ipFuente = 'socket.remoteAddress';
+        
+        if (userIp === '127.0.0.1' || userIp === '::1' || userIp === '::ffff:127.0.0.1') {
+            console.log('🔄 IP loopback detectada en BYDEPTO');
+        }
+    }
+    else if (req.ip && req.ip !== '::1') {
         userIp = req.ip;
-        console.log('📡 IP req.ip:', userIp);
+        ipFuente = 'req.ip';
+        console.log('🔄 Modo fallback BYDEPTO: req.ip:', userIp);
     }
     
     const internalConnection = isInternalIp(userIp);
     console.log('🔍 ¿Interna (172)?', internalConnection, 'IP:', userIp);
     
+    // 4. Consultar departamento y sus menus
     try {
         const resultado = await db.query(`
             SELECT d.DepartamentoId, d.DepartamentoNombre, m.MenuId, m.MenuDescripcion, m.MenuUrl, m.MenuUrl2
